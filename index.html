@@ -617,6 +617,20 @@
     transition: transform 0.1s ease;
   }
   .lvl-card:active { transform: translateY(2px); box-shadow: 0 2px 0 #152D31; }
+
+  .lvl-card.locked {
+    opacity: 0.62;
+    background: linear-gradient(180deg, #244349 0%, #1C363B 100%);
+    filter: saturate(0.5);
+  }
+  .lvl-card.shake {
+    animation: shake 0.35s ease;
+  }
+  .lvl-card.locked .lvl-status {
+    background: rgba(0,0,0,0.3);
+    color: var(--text-dim);
+  }
+
   .lvl-card.done {
     border-color: rgba(46,204,113,0.55);
     background: linear-gradient(180deg, #2B6256 0%, #214C43 100%);
@@ -1429,10 +1443,10 @@
 
     <div class="set-row">
       <div class="set-info">
-        <b>فتح جميع المجموعات</b>
+        <b>فتح جميع المجموعات والألغاز</b>
         <span>تجاوز القفل المتدرج واللعب بحرية</span>
       </div>
-      <button class="toggle" id="togUnlockAll" aria-label="فتح جميع المجموعات"></button>
+      <button class="toggle" id="togUnlockAll" aria-label="فتح جميع المجموعات والألغاز"></button>
     </div>
 
     <button class="set-btn" id="btnCleanRooms">🧹 تنظيف الغرف القديمة (+6 ساعات)</button>
@@ -1794,6 +1808,15 @@
     const prevIds = groupBoardIds(g - 1);
     return prevIds.every(id => state.completed.includes(id));
   }
+  function isBoardUnlocked(boardId) {
+    if (state.unlockAll) return true;
+    const b = BOARDS[boardId];
+    if (!b || !isGroupUnlocked(b.g)) return false;
+    const ids = groupBoardIds(b.g);
+    const pos = ids.indexOf(boardId);
+    if (pos <= 0) return true;
+    return state.completed.includes(ids[pos - 1]);
+  }
 
   // ── Render Groups ──
   function renderGroups() {
@@ -1853,24 +1876,34 @@
     items.forEach(b => {
       const clueTotal = b.items.length;
       const isDone = state.completed.includes(b.id);
+      const unlocked = isBoardUnlocked(b.id);
       const savedCnt = (state.boardSolved && state.boardSolved[b.id]) ? state.boardSolved[b.id] : 0;
       const remoteCnt = (roomCode && roomData && roomData.boardIdx === b.id && roomData.solved)
         ? Object.keys(roomData.solved).length : 0;
       const solvedCnt = isDone ? clueTotal : Math.min(clueTotal, Math.max(savedCnt, remoteCnt));
       const pct = Math.round((solvedCnt / clueTotal) * 100);
-      const statusTxt = isDone ? `✓ مكتمل (${clueTotal}/${clueTotal})` : `${solvedCnt}/${clueTotal} تحديات`;
+      const statusTxt = !unlocked
+        ? "🔒 مغلق"
+        : (isDone ? `✓ مكتمل (${clueTotal}/${clueTotal})` : `${solvedCnt}/${clueTotal} تحديات`);
 
       const card = document.createElement("button");
       card.type = "button";
-      card.className = "lvl-card" + (isDone ? " done" : "");
+      card.className = "lvl-card" + (isDone ? " done" : "") + (!unlocked ? " locked" : "");
       card.innerHTML = `
-        <div class="lvl-title">${b.title}</div>
-        <div class="lvl-teaser">${b.items[0].c}</div>
-        <div class="lvl-prog"><div class="lvl-prog-fill" style="width:${pct}%"></div></div>
+        <div class="lvl-title">${unlocked ? b.title : "🔒 " + b.title}</div>
+        <div class="lvl-teaser">${unlocked ? b.items[0].c : "أكمل اللغز السابق لفتحه"}</div>
+        <div class="lvl-prog"><div class="lvl-prog-fill" style="width:${unlocked ? pct : 0}%"></div></div>
         <div class="lvl-status">${statusTxt}</div>
       `;
       card.addEventListener("click", () => {
         sfxTap(); haptic(14);
+        if (!unlocked) {
+          card.classList.remove("shake");
+          void card.offsetWidth;
+          card.classList.add("shake");
+          toast("أكمل اللغز السابق أولاً لفتح هذا اللغز");
+          return;
+        }
         startBoard(b.id, true);
       });
       grid.appendChild(card);
@@ -2515,7 +2548,7 @@
   });
   $("togUnlockAll").addEventListener("click", () => {
     state.unlockAll = !state.unlockAll; saveState(); syncSettingsUI(); renderGroups(); sfxTap();
-    toast(state.unlockAll ? "تم فتح جميع المجموعات" : "تم تفعيل القفل المتدرج");
+    toast(state.unlockAll ? "تم فتح جميع المجموعات والألغاز" : "تم تفعيل القفل المتدرج");
   });
   $("btnCleanRooms").addEventListener("click", () => { sfxTap(); cleanStaleRooms(); });
   $("btnResetProgress").addEventListener("click", () => {
